@@ -8,6 +8,16 @@ echo "== system packages (needs sudo)"
 sudo apt install -y python3-venv python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 \
     xclip xdotool wmctrl x11-utils pulseaudio-utils libnotify-bin
 
+if [ "$XDG_SESSION_TYPE" = wayland ]; then
+    echo "== Wayland: virtual keyboard access for the logged-in user (/dev/uinput)"
+    echo uinput | sudo tee /etc/modules-load.d/claude-voice-uinput.conf >/dev/null
+    sudo modprobe uinput
+    echo 'KERNEL=="uinput", GROUP="input", MODE="0660", TAG+="uaccess"' |
+        sudo tee /etc/udev/rules.d/70-claude-voice-uinput.rules >/dev/null
+    sudo udevadm control --reload-rules
+    sudo udevadm trigger --name-match=uinput
+fi
+
 echo "== python venv"
 python3 -m venv venv
 ./venv/bin/pip install -q -r requirements.txt

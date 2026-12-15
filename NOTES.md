@@ -57,6 +57,23 @@ The overlay hides as soon as state becomes `transcribing` (it keeps collecting t
 10. Latency budget (~2 s after stop): ~1-1.5 s is server-side finalisation of speech; the rest is the
     0.6 s stability wait and paste settle sleeps (0.12 s before, 0.15 s after Ctrl+V).
 
+## Wayland (GNOME)
+
+Same state machine; only the output side differs (`WAYLAND` in `bridge.py`, set from `WAYLAND_DISPLAY`).
+- Mutter has no `virtual-keyboard` protocol (so `wtype` fails) and XTest only reaches XWayland windows
+  (`xdotool` reports success and does nothing for native ones). Keys go through a kernel virtual keyboard:
+  `evkeys.py`, raw ioctl on `/dev/uinput` (PyPI `evdev` has no wheels for new Pythons and needs a compiler).
+  The device is created once per daemon and needs ~0.5 s before the compositor delivers its events.
+- Shift+Insert, not Ctrl+V: keycodes are layout-independent, and terminals accept it too, so no WM_CLASS check
+  (impossible anyway). VTE/xterm paste PRIMARY on it, hence `clipset.py --primary`.
+- A native Wayland GTK client cannot set the clipboard without keyboard focus; `clipset.py` and `tray.py` run with
+  `GDK_BACKEND=x11` and Mutter bridges X selections (CLIPBOARD and PRIMARY) to Wayland apps. XWayland also makes the
+  overlay's `move`, keep-above and `focus_on_map=False` work.
+- No window ids: `_active_window()` is None, no refocus. Modifier state comes from `/dev/input/event*` (EVIOCGKEY),
+  which needs the `input` group; without it the check is skipped (the hotkey is long released by paste time).
+- Verified on GNOME 50 / Ubuntu 26.04: XWayland clipboard seen by `wl-paste` (both selections), uinput Shift+Insert
+  pastes Cyrillic into a native Wayland GTK entry, overlay placed bottom-centre on the primary monitor.
+
 ## Debugging recipes
 
 ```bash

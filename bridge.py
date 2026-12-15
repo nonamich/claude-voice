@@ -22,7 +22,11 @@ import time
 
 D = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, D)
+import evkeys  # noqa: E402  (Wayland: kernel virtual keyboard)
 import xkeys  # noqa: E402  (XTest via ctypes: never touches the X keymap)
+
+WAYLAND = bool(os.environ.get("WAYLAND_DISPLAY"))
+GTK_ENV = dict(os.environ, GDK_BACKEND="x11")  # GTK helpers run on XWayland, see NOTES (Wayland)
 
 SOCK = os.path.join(D, "bridge.sock")
 LOG = os.path.join(D, "bridge.log")
@@ -136,9 +140,13 @@ class Daemon:
         """False while a modifier key is down (Ctrl+Alt still held from the hotkey would
         turn our Ctrl+V into Ctrl+Alt+V) or while the screen is locked."""
         try:
-            with xkeys.Display() as d:
-                if d.held_modifiers():
-                    return False
+            if WAYLAND:
+                held = evkeys.held_modifiers()   # None without /dev/input access: cannot tell
+            else:
+                with xkeys.Display() as d:
+                    held = d.held_modifiers()
+            if held:
+                return False
             lock = subprocess.run(
                 ["gdbus", "call", "--session", "--dest", "org.gnome.ScreenSaver",
                  "--object-path", "/org/gnome/ScreenSaver",
@@ -174,15 +182,19 @@ class Daemon:
         """Hand the text to a helper that owns the clipboard until someone else copies."""
         if cls._clip_proc and cls._clip_proc.poll() is None:
             cls._clip_proc.terminate()
-        p = subprocess.Popen(["/usr/bin/python3", os.path.join(D, "clipset.py")],
+        primary = ["--primary"] if WAYLAND else []    # Shift+Insert pastes PRIMARY in terminals
+        p = subprocess.Popen(["/usr/bin/python3", os.path.join(D, "clipset.py")] + primary,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL)
+                             stderr=subprocess.DEVNULL, env=GTK_ENV)
         p.stdin.write(data)
         p.stdin.close()
         p.stdout.readline()          # "ready"
         cls._clip_proc = p
 
     def _active_window(self):
+        """None on Wayland: no window ids, so the paste goes to whatever window has focus."""
+        if WAYLAND:
+            return None
         try:
             return subprocess.check_output(["xdotool", "getactivewindow"], timeout=1).decode().strip()
         except Exception:
@@ -218,12 +230,16 @@ class Daemon:
             time.sleep(0.12)                          # clipboard managers need a moment
             if token != self.job_token:
                 return
-            keys = ("Control_L", "Shift_L", "v") if self._is_terminal() else ("Control_L", "v")
-            with xkeys.Display() as d:
-                d.combo(*keys)
+            if WAYLAND:
+                evkeys.paste()
+            else:
+                keys = ("Control_L", "Shift_L", "v") if self._is_terminal() else ("Control_L", "v")
+                with xkeys.Display() as d:
+                    d.combo(*keys)
             time.sleep(0.15)
         except Exception as e:
             log("paste error: %r" % e)
+            notify("Paste failed - text copied, press Ctrl+V to insert")
         finally:
             if token == self.job_token:
                 self.job_done = True
@@ -487,7 +503,8 @@ def daemon():
     with open(PIDFILE, "w") as f:
         f.write(str(os.getpid()))
     tray = subprocess.Popen(['/usr/bin/python3', os.path.join(D, 'tray.py'), str(os.getpid())],
-                            stdout=subprocess.DEVNULL, stderr=open(os.path.join(D, 'tray.log'), 'w'))
+                            stdout=subprocess.DEVNULL, stderr=open(os.path.join(D, 'tray.log'), 'w'),
+                            env=GTK_ENV)
     d.wait_ready()
     last_use = time.time()
     try:
