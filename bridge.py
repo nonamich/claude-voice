@@ -20,11 +20,10 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+D = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, D)
 import xkeys  # noqa: E402  (XTest via ctypes: never touches the X keymap)
 
-HOME = os.path.expanduser("~")
-D = os.path.join(HOME, ".local/share/claude-voice")
 SOCK = os.path.join(D, "bridge.sock")
 LOG = os.path.join(D, "bridge.log")
 STATE = os.path.join(D, "state")

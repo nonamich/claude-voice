@@ -15,7 +15,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import AyatanaAppIndicator3 as AI, Gdk, GLib, Gtk
 
-D = os.path.expanduser("~/.local/share/claude-voice")
+D = os.path.dirname(os.path.abspath(__file__))
 STATE = os.path.join(D, "state")
 LIVE = os.path.join(D, "live.txt")
 FINAL = os.path.join(D, "final.txt")

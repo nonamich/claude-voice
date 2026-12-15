@@ -34,7 +34,7 @@ prompt box.
 ## Install
 
 ```bash
-git clone <your-private-repo> ~/.local/share/claude-voice   # path is fixed in the code
+git clone <your-private-repo> ~/.local/share/claude-voice   # any path; re-run install.sh after moving
 cd ~/.local/share/claude-voice && ./install.sh
 ```
 

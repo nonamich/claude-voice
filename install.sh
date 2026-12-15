@@ -1,8 +1,7 @@
 #!/bin/sh
-# Installs claude-voice. The repo must live in ~/.local/share/claude-voice (paths are fixed).
+# Installs claude-voice from wherever the repo is cloned; moving it later needs a re-run.
 set -e
-D="$HOME/.local/share/claude-voice"
-[ "$(cd "$(dirname "$0")" && pwd)" = "$D" ] || { echo "Clone the repo to $D first"; exit 1; }
+D="$(cd "$(dirname "$0")" && pwd)"
 cd "$D"
 
 echo "== system packages (needs sudo)"
